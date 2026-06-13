@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": false,
+    "checkJs": false
+  },
+  "exclude": [
+    "wwwroot"
+  ]
+}

@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="PerformanceTest/PerformanceTest.csproj" />
+  <Project Path="PerformanceTestWeb/PerformanceTestWeb.csproj" Id="383191dc-6aec-47c1-ad22-c02b8b16fb23" />
 </Solution>

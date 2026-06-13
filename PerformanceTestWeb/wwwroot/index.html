@@ -1,0 +1,765 @@
+﻿<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DB Performance Test</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0f1117;
+            --surface: #1a1d27;
+            --border: #2a2d3e;
+            --text: #e2e8f0;
+            --muted: #64748b;
+            --norm: #60a5fa;
+            --denorm: #34d399;
+            --json: #f59e0b;
+            --xml: #f87171;
+            --accent: #818cf8;
+            --radius: 12px;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+            min-height: 100vh;
+        }
+
+        header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 18px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: .5px;
+        }
+
+            .logo span {
+                color: var(--accent);
+            }
+
+        #status-pill {
+            font-size: .78rem;
+            padding: 4px 12px;
+            border-radius: 99px;
+            font-weight: 600;
+        }
+
+        .pill-ok {
+            background: #14532d;
+            color: #4ade80;
+        }
+
+        .pill-err {
+            background: #7f1d1d;
+            color: #f87171;
+        }
+
+        .pill-chk {
+            background: #1e3a5f;
+            color: #93c5fd;
+        }
+
+        main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 24px;
+        }
+
+        .section-title {
+            font-size: .7rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 16px;
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 28px;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .row-select {
+            display: flex;
+            gap: 8px;
+        }
+
+        .row-btn {
+            padding: 8px 18px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: transparent;
+            color: var(--muted);
+            font-size: .85rem;
+            cursor: pointer;
+            transition: all .15s;
+        }
+
+            .row-btn:hover, .row-btn.active {
+                border-color: var(--accent);
+                color: var(--text);
+                background: #1e2035;
+            }
+
+        .btn {
+            padding: 10px 22px;
+            border-radius: 8px;
+            border: none;
+            font-size: .9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity .15s, transform .1s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+            .btn:active {
+                transform: scale(.97);
+            }
+
+            .btn:disabled {
+                opacity: .4;
+                cursor: not-allowed;
+            }
+
+        .btn-gen {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .btn-test {
+            background: var(--norm);
+            color: #0a0a14;
+        }
+
+        .btn-clear {
+            background: #2a1515;
+            color: var(--xml);
+            border: 1px solid #5a2020;
+        }
+
+            .btn-clear:hover {
+                background: #3a1c1c;
+            }
+
+        .spacer {
+            flex: 1;
+        }
+
+        #progress-wrap {
+            margin-top: 16px;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 4px;
+            background: var(--border);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--norm));
+            border-radius: 99px;
+            width: 0%;
+            transition: width .4s ease;
+        }
+
+        #progress-label {
+            font-size: .78rem;
+            color: var(--muted);
+            margin-top: 6px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+            .stat-card::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                height: 3px;
+            }
+
+            .stat-card.norm::before {
+                background: var(--norm);
+            }
+
+            .stat-card.denorm::before {
+                background: var(--denorm);
+            }
+
+            .stat-card.json::before {
+                background: var(--json);
+            }
+
+            .stat-card.xml::before {
+                background: var(--xml);
+            }
+
+        .stat-label {
+            font-size: .72rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+        }
+
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-sub {
+            font-size: .75rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+
+        .chart-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+        }
+
+        .chart-title {
+            font-size: .8rem;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 16px;
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 220px;
+        }
+
+        .table-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            margin-bottom: 28px;
+        }
+
+        .table-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #13161f;
+            padding: 10px 16px;
+            text-align: left;
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+
+        td {
+            padding: 11px 16px;
+            font-size: .88rem;
+            border-bottom: 1px solid #1e2130;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background: #1e2130;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 99px;
+            font-size: .72rem;
+            font-weight: 600;
+        }
+
+        .badge-norm {
+            background: #1e3a5f;
+            color: var(--norm);
+        }
+
+        .badge-denorm {
+            background: #14352a;
+            color: var(--denorm);
+        }
+
+        .badge-json {
+            background: #3b2a10;
+            color: var(--json);
+        }
+
+        .badge-xml {
+            background: #3b1414;
+            color: var(--xml);
+        }
+
+        .ms-cell {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+        }
+
+        .ms-fast {
+            color: var(--denorm);
+        }
+
+        .ms-medium {
+            color: var(--json);
+        }
+
+        .ms-slow {
+            color: var(--xml);
+        }
+
+        .insert-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 28px;
+        }
+
+        .insert-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            text-align: center;
+        }
+
+            .insert-card .ms {
+                font-size: 1.3rem;
+                font-weight: 700;
+            }
+
+            .insert-card .lbl {
+                font-size: .72rem;
+                color: var(--muted);
+                margin-top: 4px;
+            }
+
+        .empty-state {
+            text-align: center;
+            padding: 48px;
+            color: var(--muted);
+            font-size: .9rem;
+        }
+
+            .empty-state .icon {
+                font-size: 2.5rem;
+                margin-bottom: 12px;
+            }
+
+        #toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #1e2130;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 20px;
+            font-size: .88rem;
+            max-width: 320px;
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all .3s;
+            z-index: 100;
+        }
+
+            #toast.show {
+                transform: translateY(0);
+                opacity: 1;
+            }
+
+            #toast.success {
+                border-color: #34d399;
+            }
+
+            #toast.error {
+                border-color: var(--xml);
+            }
+
+        @media (max-width: 768px) {
+            .stats-grid, .insert-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">DB <span>Performance</span> Test</div>
+        <div id="status-pill" class="pill-chk">⟳ Proveravam...</div>
+    </header>
+
+    <main>
+
+        <div class="panel">
+            <div class="section-title">Kontrole</div>
+            <div class="controls">
+                <div class="row-select" id="row-select">
+                    <button class="row-btn active" data-rows="1000">1K</button>
+                    <button class="row-btn" data-rows="10000">10K</button>
+                    <button class="row-btn" data-rows="100000">100K</button>
+                    <button class="row-btn" data-rows="1000000">1M</button>
+                </div>
+                <button class="btn btn-gen" id="btn-gen" onclick="generisi()">
+                    <span>⬆</span> Generisi podatke
+                </button>
+                <button class="btn btn-test" id="btn-test" onclick="pokreniTestove()">
+                    <span>▶</span> Pokreni testove
+                </button>
+                <div class="spacer"></div>
+                <button class="btn btn-clear" onclick="obrisiPodatke()">
+                    <span>✕</span> Obriši sve
+                </button>
+            </div>
+            <div id="progress-wrap">
+                <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+                <div id="progress-label">Čekam...</div>
+            </div>
+        </div>
+
+        <div class="section-title">Trenutno u bazi</div>
+        <div class="stats-grid">
+            <div class="stat-card norm">
+                <div class="stat-label">Normalizovan</div>
+                <div class="stat-value" id="cnt-norm">–</div>
+                <div class="stat-sub">Users tabela</div>
+            </div>
+            <div class="stat-card denorm">
+                <div class="stat-label">Denormalizovan</div>
+                <div class="stat-value" id="cnt-denorm">–</div>
+                <div class="stat-sub">UsersDenorm</div>
+            </div>
+            <div class="stat-card json">
+                <div class="stat-label">JSON</div>
+                <div class="stat-value" id="cnt-json">–</div>
+                <div class="stat-sub">UsersJson</div>
+            </div>
+            <div class="stat-card xml">
+                <div class="stat-label">XML</div>
+                <div class="stat-value" id="cnt-xml">–</div>
+                <div class="stat-sub">UsersXml</div>
+            </div>
+        </div>
+
+        <div id="insert-section" style="display:none">
+            <div class="section-title">INSERT vreme (ms)</div>
+            <div class="insert-grid">
+                <div class="insert-card">
+                    <div class="ms" id="ins-norm" style="color:var(--norm)">–</div>
+                    <div class="lbl">Normalizovan</div>
+                </div>
+                <div class="insert-card">
+                    <div class="ms" id="ins-denorm" style="color:var(--denorm)">–</div>
+                    <div class="lbl">Denormalizovan</div>
+                </div>
+                <div class="insert-card">
+                    <div class="ms" id="ins-json" style="color:var(--json)">–</div>
+                    <div class="lbl">JSON</div>
+                </div>
+                <div class="insert-card">
+                    <div class="ms" id="ins-xml" style="color:var(--xml)">–</div>
+                    <div class="lbl">XML</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="charts-section" style="display:none">
+            <div class="section-title">Grafovi performansi</div>
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <div class="chart-title">SELECT po imenu (ms)</div>
+                    <div class="chart-wrap"><canvas id="chart-ime"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">SELECT po gradu (ms)</div>
+                    <div class="chart-wrap"><canvas id="chart-grad"></canvas></div>
+                </div>
+                <div class="chart-card" style="grid-column: 1 / -1">
+                    <div class="chart-title">UPDATE – promena grada (ms)</div>
+                    <div class="chart-wrap" style="height:180px"><canvas id="chart-update"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-card">
+            <div class="table-header">
+                <div class="section-title" style="margin:0">Detalji merenja</div>
+            </div>
+            <div id="table-body">
+                <div class="empty-state">
+                    <div class="icon">📊</div>
+                    Pokreni testove da vidiš rezultate
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <div id="toast"></div>
+
+    <script>
+  let selectedRows = 1000;
+  let charts = {};
+
+  const COLORS = {
+    norm:   '#60a5fa',
+    denorm: '#34d399',
+    json:   '#f59e0b',
+    xml:    '#f87171',
+  };
+
+  document.querySelectorAll('.row-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.row-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedRows = parseInt(btn.dataset.rows);
+    });
+  });
+
+  async function checkStatus() {
+    try {
+      const res = await fetch('/api/performance/status');
+      const data = await res.json();
+      const pill = document.getElementById('status-pill');
+      if (data.connected) {
+        pill.textContent = '● Povezan';
+        pill.className = 'pill-ok';
+        updateCounts(data.counts);
+      } else {
+        pill.textContent = '● Greška';
+        pill.className = 'pill-err';
+        pill.title = data.error;
+      }
+    } catch {
+      const pill = document.getElementById('status-pill');
+      pill.textContent = '● Nije dostupan';
+      pill.className = 'pill-err';
+    }
+  }
+
+  function updateCounts(counts) {
+    document.getElementById('cnt-norm').textContent   = fmt(counts.normalizovan ?? 0);
+    document.getElementById('cnt-denorm').textContent = fmt(counts.denormalizovan ?? 0);
+    document.getElementById('cnt-json').textContent   = fmt(counts.json ?? 0);
+    document.getElementById('cnt-xml').textContent    = fmt(counts.xml ?? 0);
+  }
+
+  async function generisi() {
+    setLoading(true, `Generišem ${fmt(selectedRows)} redova...`);
+    try {
+      const res = await fetch('/api/performance/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: selectedRows })
+      });
+      const data = await res.json();
+      document.getElementById('insert-section').style.display = 'block';
+      document.getElementById('ins-norm').textContent   = data.insertMs.normalizovan + ' ms';
+      document.getElementById('ins-denorm').textContent = data.insertMs.denormalizovan + ' ms';
+      document.getElementById('ins-json').textContent   = data.insertMs.json + ' ms';
+      document.getElementById('ins-xml').textContent    = data.insertMs.xml + ' ms';
+      toast(`✓ Generisano ${fmt(data.rows)} redova u svakom modelu`, 'success');
+      await checkStatus();
+    } catch(e) {
+      toast('Greška pri generisanju: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function pokreniTestove() {
+    setLoading(true, 'Pokrećem testove...');
+    try {
+      const res = await fetch('/api/performance/test', { method: 'POST' });
+      const data = await res.json();
+      renderCharts(data);
+      renderTable(data);
+      document.getElementById('charts-section').style.display = 'block';
+      toast('✓ Testovi završeni', 'success');
+    } catch(e) {
+      toast('Greška: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function obrisiPodatke() {
+    if (!confirm('Obrisati SVE podatke iz svih tabela?')) return;
+    setLoading(true, 'Brišem podatke...');
+    try {
+      await fetch('/api/performance/clear', { method: 'DELETE' });
+      toast('✓ Podaci obrisani', 'success');
+      await checkStatus();
+    } catch(e) {
+      toast('Greška: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderCharts(data) {
+    const byGrupa = {};
+    data.forEach(r => {
+      if (!byGrupa[r.grupa]) byGrupa[r.grupa] = [];
+      byGrupa[r.grupa].push(r);
+    });
+    const labels = ['Norm.', 'Denorm.', 'JSON', 'XML'];
+    const bgColors = [COLORS.norm, COLORS.denorm, COLORS.json, COLORS.xml];
+    const chartCfg = (grupa, canvasId) => {
+      const items = byGrupa[grupa] || [];
+      const values = items.map(r => r.vremeMs);
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      if (charts[canvasId]) charts[canvasId].destroy();
+      charts[canvasId] = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets: [{ data: values, backgroundColor: bgColors, borderRadius: 6, borderSkipped: false }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: ctx => ` ${ctx.raw} ms` } }
+          },
+          scales: {
+            x: { ticks: { color: '#64748b', font: { size: 11 } }, grid: { color: '#1e2130' } },
+            y: { ticks: { color: '#64748b', font: { size: 11 }, callback: v => v + ' ms' }, grid: { color: '#1e2130' }, beginAtZero: true }
+          }
+        }
+      });
+    };
+    chartCfg('select_ime', 'chart-ime');
+    chartCfg('select_grad', 'chart-grad');
+    chartCfg('update', 'chart-update');
+  }
+
+  function renderTable(data) {
+    const modelClass = naziv => {
+      if (naziv.toLowerCase().includes('denorm')) return 'denorm';
+      if (naziv.toLowerCase().includes('json'))   return 'json';
+      if (naziv.toLowerCase().includes('xml'))    return 'xml';
+      return 'norm';
+    };
+    const msClass  = ms => ms < 100 ? 'ms-fast' : ms < 1000 ? 'ms-medium' : 'ms-slow';
+    const tipLabel = tip => tip === 'select' ? '🔍 SELECT' : '✏️ UPDATE';
+    let html = `<table><thead><tr><th>Model</th><th>Operacija</th><th>Vreme (ms)</th><th>Redova</th></tr></thead><tbody>`;
+    data.forEach(r => {
+      const cls = modelClass(r.naziv);
+      html += `<tr>
+        <td><span class="badge badge-${cls}">${r.naziv.split('–')[0].trim()}</span></td>
+        <td style="color:var(--muted)">${tipLabel(r.tip)} ${r.naziv.includes('–') ? r.naziv.split('–')[1].trim() : ''}</td>
+        <td class="ms-cell ${msClass(r.vremeMs)}">${fmt(r.vremeMs)} ms</td>
+        <td style="color:var(--muted)">${fmt(r.redova)}</td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById('table-body').innerHTML = html;
+  }
+
+  function setLoading(on, label = '') {
+    const wrap = document.getElementById('progress-wrap');
+    const fill = document.getElementById('progress-fill');
+    const lbl  = document.getElementById('progress-label');
+    document.getElementById('btn-gen').disabled  = on;
+    document.getElementById('btn-test').disabled = on;
+    wrap.style.display = on ? 'block' : 'none';
+    lbl.textContent = label;
+    if (on) {
+      fill.style.width = '0%';
+      setTimeout(() => fill.style.width = '70%', 100);
+      setTimeout(() => fill.style.width = '90%', 2000);
+    } else {
+      fill.style.width = '100%';
+      setTimeout(() => fill.style.width = '0%', 500);
+    }
+  }
+
+  let toastTimer;
+  function toast(msg, type = 'success') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = `show ${type}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.className = '', 3500);
+  }
+
+  function fmt(n) {
+    if (n === undefined || n === null) return '–';
+    return Number(n).toLocaleString('sr-RS');
+  }
+
+  checkStatus();
+  setInterval(checkStatus, 30000);
+    </script>
+</body>
+</html>
